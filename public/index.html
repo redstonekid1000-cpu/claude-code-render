@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claude Code Remote</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Courier New', monospace; background: #1e1e1e; color: #d4d4d4; height: 100vh; display: flex; flex-direction: column; }
+    #header { background: #2d2d30; padding: 10px 15px; border-bottom: 1px solid #3e3e42; display: flex; align-items: center; gap: 10px; }
+    #status { width: 10px; height: 10px; border-radius: 50%; background: #f44336; }
+    #status.connected { background: #4caf50; }
+    #header h1 { font-size: 16px; flex: 1; }
+    #terminal { flex: 1; overflow-y: auto; padding: 15px; font-size: 14px; line-height: 1.5; }
+    .msg { margin-bottom: 8px; white-space: pre-wrap; word-wrap: break-word; }
+    .msg.output { color: #d4d4d4; }
+    .msg.error { color: #f44747; }
+    .msg.status { color: #6a9955; font-style: italic; }
+    #input-bar { display: flex; padding: 10px; background: #2d2d30; border-top: 1px solid #3e3e42; }
+    #prompt-input { flex: 1; background: #1e1e1e; border: 1px solid #3e3e42; color: #d4d4d4; padding: 8px 12px; font-family: inherit; font-size: 14px; border-radius: 4px; }
+    #send-btn { margin-left: 8px; padding: 8px 16px; background: #0e639c; color: white; border: none; border-radius: 4px; cursor: pointer; }
+    #send-btn:hover { background: #1177bb; }
+    #mode-toggle { padding: 8px 12px; background: #3e3e42; color: #d4d4d4; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div id="header">
+    <div id="status"></div>
+    <h1>Claude Code Remote</h1>
+    <button id="mode-toggle" onclick="toggleMode()">Prompt Mode</button>
+  </div>
+  <div id="terminal"></div>
+  <div id="input-bar">
+    <input type="text" id="prompt-input" placeholder="Type a prompt for Claude Code...">
+    <button id="send-btn" onclick="sendMessage()">Send</button>
+  </div>
+
+  <script>
+    let ws = null;
+    let mode = 'prompt'; // 'prompt' or 'interactive'
+    const terminal = document.getElementById('terminal');
+    const status = document.getElementById('status');
+    const input = document.getElementById('prompt-input');
+
+    function toggleMode() {
+      mode = mode === 'prompt' ? 'interactive' : 'prompt';
+      document.getElementById('mode-toggle').textContent = mode === 'prompt' ? 'Prompt Mode' : 'Interactive Mode';
+      input.placeholder = mode === 'prompt' ? 'Type a prompt for Claude Code...' : 'Interactive mode (coming soon)...';
+    }
+
+    function addMessage(type, data) {
+      const div = document.createElement('div');
+      div.className = `msg ${type}`;
+      div.textContent = data;
+      terminal.appendChild(div);
+      terminal.scrollTop = terminal.scrollHeight;
+    }
+
+    function connect() {
+      ws = new WebSocket(`ws://${location.host}`);
+
+      ws.onopen = () => {
+        status.className = 'connected';
+        addMessage('status', 'Connected to Claude Code server');
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        if (msg.type === 'output') addMessage('output', msg.data);
+        else if (msg.type === 'error') addMessage('error', msg.data);
+        else if (msg.type === 'status') addMessage('status', msg.message);
+        else if (msg.type === 'done') addMessage('status', `Claude Code finished (exit code: ${msg.code})`);
+        else if (msg.type === 'close') addMessage('status', `Process closed (exit code: ${msg.code})`);
+      };
+
+      ws.onclose = () => {
+        status.className = '';
+        addMessage('status', 'Disconnected. Reconnecting in 3s...');
+        setTimeout(connect, 3000);
+      };
+
+      ws.onerror = (err) => {
+        addMessage('error', 'WebSocket error');
+      };
+    }
+
+    function sendMessage() {
+      const text = input.value.trim();
+      if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+      if (mode === 'prompt') {
+        addMessage('output', `> ${text}`);
+        ws.send(JSON.stringify({ type: 'prompt', data: text }));
+      } else {
+        ws.send(JSON.stringify({ type: 'input', data: text }));
+      }
+      input.value = '';
+    }
+
+    input.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') sendMessage();
+    });
+
+    connect();
+  </script>
+</body>
+</html>
