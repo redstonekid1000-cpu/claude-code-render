@@ -1,7 +1,7 @@
 {
   "name": "claude-code-render",
   "version": "1.0.0",
-  "description": "Claude Code hosted on Render with WebSocket streaming",
+  "description": "Free Claude Code-style coding agent on Render",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
